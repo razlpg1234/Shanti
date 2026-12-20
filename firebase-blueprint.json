@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile readable and writable only by the owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "fullName": { "type": "string", "description": "Display name" },
+        "firstName": { "type": "string", "description": "First name shown to partner after pairing" },
+        "username": { "type": "string", "description": "Unique lowercase handle (a-z, 0-9, _, min 4)" },
+        "email": { "type": "string", "description": "Normalized Gmail address" },
+        "role": { "type": "string", "enum": ["husband", "wife"] },
+        "pairingStatus": { "type": "string", "enum": ["unpaired", "paired"] },
+        "language": { "type": "string", "enum": ["bn", "en"] },
+        "partnerUid": { "type": "string" },
+        "partnerFirstName": { "type": "string" },
+        "coupleId": { "type": "string" },
+        "safetyPaused": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "fullName", "firstName", "username", "email", "role", "pairingStatus", "language", "createdAt", "updatedAt"]
+    },
+    "PartnerLookup": {
+      "title": "PartnerLookup",
+      "description": "Minimal exact-match lookup entry exposing only uid, firstName, username, role, and paired status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "firstName": { "type": "string" },
+        "username": { "type": "string" },
+        "role": { "type": "string", "enum": ["husband", "wife"] },
+        "paired": { "type": "boolean" }
+      },
+      "required": ["uid", "firstName", "username", "role", "paired"]
+    },
+    "PairRequest": {
+      "title": "PairRequest",
+      "description": "Request-based partner connection readable only by sender and receiver.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderFirstName": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["husband", "wife"] },
+        "receiverUid": { "type": "string" },
+        "receiverFirstName": { "type": "string" },
+        "receiverUsername": { "type": "string" },
+        "receiverRole": { "type": "string", "enum": ["husband", "wife"] },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "respondedAt": { "type": "string", "format": "date-time" },
+        "resendAfter": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderFirstName", "senderUsername", "senderRole", "receiverUid", "receiverFirstName", "receiverUsername", "receiverRole", "status", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Strictly private counseling chat message.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sender": { "type": "string", "enum": ["user", "ai"] },
+        "text": { "type": "string" },
+        "flaggedSafety": { "type": "boolean" },
+        "privacyRefusal": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sender", "text", "createdAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Strictly private personal reflection journal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "createdAt", "updatedAt"]
+    },
+    "MoodEntry": {
+      "title": "MoodEntry",
+      "description": "Private 1-5 mood check-in.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "score": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "score", "createdAt"]
+    },
+    "PersonalReport": {
+      "title": "PersonalReport",
+      "description": "Separate private counseling analysis and wellness suggestions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "communicationPatterns": { "type": "string" },
+        "emotionalNeeds": { "type": "string" },
+        "stressTriggers": { "type": "string" },
+        "conflictCycles": { "type": "string" },
+        "relationshipSuggestions": { "type": "string" },
+        "healthSuggestions": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "communicationPatterns", "emotionalNeeds", "stressTriggers", "conflictCycles", "relationshipSuggestions", "healthSuggestions", "createdAt"]
+    },
+    "DailyTask": {
+      "title": "DailyTask",
+      "description": "Small private daily relationship/wellness task.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "category": { "type": "string", "enum": ["connection", "listening", "selfCare", "gratitude"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "completed", "category", "createdAt", "updatedAt"]
+    },
+    "WeeklyCheckIn": {
+      "title": "WeeklyCheckIn",
+      "description": "Private weekly reflection check-in.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "feltHeard": { "type": "integer" },
+        "stressLevel": { "type": "integer" },
+        "reflection": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "feltHeard", "stressLevel", "createdAt"]
+    },
+    "Couple": {
+      "title": "Couple",
+      "description": "Active couple pairing metadata.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "husbandUid": { "type": "string" },
+        "wifeUid": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "unpaired"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "husbandUid", "wifeUid", "status", "createdAt", "updatedAt"]
+    },
+    "SharedGuidance": {
+      "title": "SharedGuidance",
+      "description": "Neutral shared advice visible to both paired partners.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "title", "body", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Owner-only user profile" },
+    "/usernames/{username}": { "schema": { "$ref": "#/entities/PartnerLookup" }, "description": "Exact-match username lookup (no list)" },
+    "/emailLookups/{emailHash}": { "schema": { "$ref": "#/entities/PartnerLookup" }, "description": "Exact-match Gmail SHA-256 lookup (no list)" },
+    "/pairRequests/{requestId}": { "schema": { "$ref": "#/entities/PairRequest" }, "description": "Pairing requests visible only to sender/receiver" },
+    "/users/{userId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Private counseling chat" },
+    "/users/{userId}/journals/{journalId}": { "schema": { "$ref": "#/entities/JournalEntry" }, "description": "Private journal entries" },
+    "/users/{userId}/moods/{moodId}": { "schema": { "$ref": "#/entities/MoodEntry" }, "description": "Private mood logs" },
+    "/users/{userId}/reports/{reportId}": { "schema": { "$ref": "#/entities/PersonalReport" }, "description": "Private analysis reports" },
+    "/users/{userId}/dailyTasks/{taskId}": { "schema": { "$ref": "#/entities/DailyTask" }, "description": "Private daily tasks" },
+    "/users/{userId}/checkIns/{checkInId}": { "schema": { "$ref": "#/entities/WeeklyCheckIn" }, "description": "Private weekly check-ins" },
+    "/couples/{coupleId}": { "schema": { "$ref": "#/entities/Couple" }, "description": "Active couple pairing metadata" },
+    "/couples/{coupleId}/guidance/{guidanceId}": { "schema": { "$ref": "#/entities/SharedGuidance" }, "description": "Neutral shared advice" }
+  }
+}

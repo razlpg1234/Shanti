@@ -1,0 +1,409 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything not explicitly permitted below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(u) {
+      return u is string && u.size() >= 4 && u.size() <= 24 && u.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidRole(r) {
+      return r in ['husband', 'wife'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+             data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 40 &&
+             isValidUsername(data.username) &&
+             data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+             isValidRole(data.role) &&
+             data.pairingStatus in ['unpaired', 'paired'] &&
+             data.language in ['bn', 'en'] &&
+             (!('partnerUid' in data) || (data.partnerUid is string && data.partnerUid.size() <= 128)) &&
+             (!('partnerFirstName' in data) || (data.partnerFirstName is string && data.partnerFirstName.size() <= 40)) &&
+             (!('coupleId' in data) || (data.coupleId is string && data.coupleId.size() <= 128)) &&
+             (!('safetyPaused' in data) || data.safetyPaused is bool);
+    }
+
+    function isValidLookupDoc(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 40 &&
+             isValidUsername(data.username) &&
+             isValidRole(data.role) &&
+             data.paired is bool;
+    }
+
+    function isValidPairRequest(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderFirstName is string && data.senderFirstName.size() >= 1 && data.senderFirstName.size() <= 40 &&
+             isValidUsername(data.senderUsername) &&
+             isValidRole(data.senderRole) &&
+             data.receiverUid is string && data.receiverUid.size() >= 1 && data.receiverUid.size() <= 128 &&
+             data.receiverFirstName is string && data.receiverFirstName.size() >= 1 && data.receiverFirstName.size() <= 40 &&
+             isValidUsername(data.receiverUsername) &&
+             isValidRole(data.receiverRole) &&
+             data.senderUid != data.receiverUid &&
+             data.senderRole != data.receiverRole &&
+             data.status in ['pending', 'accepted', 'declined', 'cancelled'] &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('respondedAt' in data) || isValidTimestamp(data.respondedAt)) &&
+             (!('resendAfter' in data) || data.resendAfter is timestamp);
+    }
+
+    function isValidChatMessage(data) {
+      return data.userId == request.auth.uid &&
+             data.sender in ['user', 'ai'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 4000 &&
+             (!('flaggedSafety' in data) || data.flaggedSafety is bool) &&
+             (!('privacyRefusal' in data) || data.privacyRefusal is bool);
+    }
+
+    function isValidJournal(data) {
+      return data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 5000;
+    }
+
+    function isValidMood(data) {
+      return data.userId == request.auth.uid &&
+             data.score is int && data.score >= 1 && data.score <= 5 &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 500));
+    }
+
+    function isValidReport(data) {
+      return data.userId == request.auth.uid &&
+             data.communicationPatterns is string && data.communicationPatterns.size() <= 2000 &&
+             data.emotionalNeeds is string && data.emotionalNeeds.size() <= 2000 &&
+             data.stressTriggers is string && data.stressTriggers.size() <= 2000 &&
+             data.conflictCycles is string && data.conflictCycles.size() <= 2000 &&
+             data.relationshipSuggestions is string && data.relationshipSuggestions.size() <= 2000 &&
+             data.healthSuggestions is string && data.healthSuggestions.size() <= 2500;
+    }
+
+    function isValidDailyTask(data) {
+      return data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.completed is bool &&
+             data.category in ['connection', 'listening', 'selfCare', 'gratitude'];
+    }
+
+    function isValidWeeklyCheckIn(data) {
+      return data.userId == request.auth.uid &&
+             data.feltHeard is int && data.feltHeard >= 1 && data.feltHeard <= 5 &&
+             data.stressLevel is int && data.stressLevel >= 1 && data.stressLevel <= 5 &&
+             (!('reflection' in data) || (data.reflection is string && data.reflection.size() <= 2000));
+    }
+
+    function isValidCouple(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             data.husbandUid is string && data.wifeUid is string &&
+             data.husbandUid != data.wifeUid &&
+             data.status in ['active', 'unpaired'];
+    }
+
+    function isValidGuidance(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+             request.auth.uid in data.memberUids &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 3000;
+    }
+
+    // ---------- 1. User Profile (Owner Read/Write ONLY, No Listing) ----------
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false; // Strictly forbid browsing or listing users
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'firstName', 'username', 'email', 'role', 'pairingStatus', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'firstName', 'username', 'email', 'role', 'pairingStatus', 'language', 'partnerUid', 'partnerFirstName', 'coupleId', 'safetyPaused', 'createdAt', 'updatedAt']) &&
+                       incoming().pairingStatus == 'unpaired' &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().username == existing().username &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'fullName', 'firstName', 'language', 'pairingStatus',
+                         'partnerUid', 'partnerFirstName', 'coupleId', 'safetyPaused', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // ---------- 2. Strictly Private Subcollections (Owner ONLY — Never Partner) ----------
+      match /messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(messageId);
+        allow create: if isOwner(userId) && isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'sender', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sender', 'text', 'flaggedSafety', 'privacyRefusal', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidChatMessage(incoming());
+        allow update: if false; // Chat messages are immutable audit records
+      }
+
+      match /journals/{journalId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(journalId);
+        allow create: if isOwner(userId) && isValidId(journalId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'body', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'body', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidJournal(incoming());
+        allow update: if isOwner(userId) && isValidId(journalId) &&
+                         isValidJournal(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'updatedAt']);
+      }
+
+      match /moods/{moodId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(moodId);
+        allow create: if isOwner(userId) && isValidId(moodId) &&
+                         incoming().keys().hasAll(['userId', 'score', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'score', 'note', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidMood(incoming());
+        allow update: if false;
+      }
+
+      match /reports/{reportId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(reportId);
+        allow create: if isOwner(userId) && isValidId(reportId) &&
+                         incoming().keys().hasAll(['userId', 'communicationPatterns', 'emotionalNeeds', 'stressTriggers', 'conflictCycles', 'relationshipSuggestions', 'healthSuggestions', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'communicationPatterns', 'emotionalNeeds', 'stressTriggers', 'conflictCycles', 'relationshipSuggestions', 'healthSuggestions', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidReport(incoming());
+        allow update: if false;
+      }
+
+      match /dailyTasks/{taskId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(taskId);
+        allow create: if isOwner(userId) && isValidId(taskId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'completed', 'category', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'completed', 'category', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidDailyTask(incoming());
+        allow update: if isOwner(userId) && isValidId(taskId) &&
+                         isValidDailyTask(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']);
+      }
+
+      match /checkIns/{checkInId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(checkInId);
+        allow create: if isOwner(userId) && isValidId(checkInId) &&
+                         incoming().keys().hasAll(['userId', 'feltHeard', 'stressLevel', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'feltHeard', 'stressLevel', 'reflection', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidWeeklyCheckIn(incoming());
+        allow update: if false;
+      }
+    }
+
+    // ---------- 3. Exact Username Lookup (No Listing, Minimal Match Fields Only) ----------
+    // Exposes ONLY uid, firstName, username, role, paired (never email or private data).
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if false; // Strictly forbid browsing usernames
+
+      allow create: if isSignedIn() && isValidUsername(username) &&
+                       !exists(/databases/$(database)/documents/usernames/$(username)) &&
+                       incoming().keys().hasAll(['uid', 'firstName', 'username', 'role', 'paired']) &&
+                       incoming().keys().hasOnly(['uid', 'firstName', 'username', 'role', 'paired']) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().username == username &&
+                       incoming().paired == false &&
+                       isValidLookupDoc(incoming());
+
+      allow update: if isSignedIn() && isValidUsername(username) &&
+                       isValidLookupDoc(incoming()) &&
+                       existing().uid == request.auth.uid &&
+                       incoming().uid == existing().uid &&
+                       incoming().username == existing().username &&
+                       incoming().role == existing().role &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['firstName', 'paired']);
+
+      allow delete: if isSignedIn() && isValidUsername(username) && existing().uid == request.auth.uid;
+    }
+
+    // ---------- 4. Exact Gmail Lookup (Keyed by lowercase SHA-256 hex of Gmail; No Listing) ----------
+    // Exposes ONLY uid, firstName, username, role, paired (never raw email or private data).
+    match /emailLookups/{emailHash} {
+      allow get: if isSignedIn() && emailHash.matches('^[a-f0-9]{64}$');
+      allow list: if false; // Strictly forbid browsing email directory
+
+      allow create: if isSignedIn() && emailHash.matches('^[a-f0-9]{64}$') &&
+                       !exists(/databases/$(database)/documents/emailLookups/$(emailHash)) &&
+                       incoming().keys().hasAll(['uid', 'firstName', 'username', 'role', 'paired']) &&
+                       incoming().keys().hasOnly(['uid', 'firstName', 'username', 'role', 'paired']) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().paired == false &&
+                       isValidLookupDoc(incoming());
+
+      allow update: if isSignedIn() && emailHash.matches('^[a-f0-9]{64}$') &&
+                       isValidLookupDoc(incoming()) &&
+                       existing().uid == request.auth.uid &&
+                       incoming().uid == existing().uid &&
+                       incoming().username == existing().username &&
+                       incoming().role == existing().role &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['firstName', 'paired']);
+
+      allow delete: if isSignedIn() && emailHash.matches('^[a-f0-9]{64}$') && existing().uid == request.auth.uid;
+    }
+
+    // ---------- 5. Pairing Requests (Sender & Receiver ONLY) ----------
+    match /pairRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+                    (existing().senderUid == request.auth.uid || existing().receiverUid == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(requestId) &&
+                       incoming().keys().hasAll([
+                         'senderUid', 'senderFirstName', 'senderUsername', 'senderRole',
+                         'receiverUid', 'receiverFirstName', 'receiverUsername', 'receiverRole',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'senderUid', 'senderFirstName', 'senderUsername', 'senderRole',
+                         'receiverUid', 'receiverFirstName', 'receiverUsername', 'receiverRole',
+                         'status', 'createdAt', 'updatedAt', 'respondedAt', 'resendAfter'
+                       ]) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidPairRequest(incoming()) &&
+                       get(/databases/$(database)/documents/users/$(request.auth.uid)).data.pairingStatus == 'unpaired' &&
+                       get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == incoming().senderRole &&
+                       get(/databases/$(database)/documents/usernames/$(incoming().receiverUsername)).data.uid == incoming().receiverUid &&
+                       get(/databases/$(database)/documents/usernames/$(incoming().receiverUsername)).data.role == incoming().receiverRole &&
+                       get(/databases/$(database)/documents/usernames/$(incoming().receiverUsername)).data.paired == false;
+
+      allow update: if isSignedIn() && isValidId(requestId) &&
+                       isValidPairRequest(incoming()) &&
+                       incoming().senderUid == existing().senderUid &&
+                       incoming().receiverUid == existing().receiverUid &&
+                       incoming().senderRole == existing().senderRole &&
+                       incoming().receiverRole == existing().receiverRole &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Receiver accepts a pending request
+                         (existing().receiverUid == request.auth.uid &&
+                          existing().status == 'pending' &&
+                          incoming().status == 'accepted' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'respondedAt'])) ||
+                         // Action 2: Receiver declines a pending request (24h resend cooldown)
+                         (existing().receiverUid == request.auth.uid &&
+                          existing().status == 'pending' &&
+                          incoming().status == 'declined' &&
+                          incoming().resendAfter is timestamp &&
+                          incoming().resendAfter >= request.time + duration.value(23, 'h') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'respondedAt', 'resendAfter'])) ||
+                         // Action 3: Sender cancels a pending request (24h resend cooldown)
+                         (existing().senderUid == request.auth.uid &&
+                          existing().status == 'pending' &&
+                          incoming().status == 'cancelled' &&
+                          incoming().resendAfter is timestamp &&
+                          incoming().resendAfter >= request.time + duration.value(23, 'h') &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'respondedAt', 'resendAfter'])) ||
+                         // Action 4: Sender re-sends after 24h cooldown expires
+                         (existing().senderUid == request.auth.uid &&
+                          existing().status in ['declined', 'cancelled'] &&
+                          incoming().status == 'pending' &&
+                          (!('resendAfter' in existing()) || request.time >= existing().resendAfter) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(requestId) &&
+                       (existing().senderUid == request.auth.uid || existing().receiverUid == request.auth.uid);
+    }
+
+    // ---------- 6. Couples & Shared Neutral Guidance (Paired Members ONLY) ----------
+    match /couples/{coupleId} {
+      allow get: if isSignedIn() && isValidId(coupleId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() && isValidId(coupleId) &&
+                       incoming().keys().hasAll(['memberUids', 'husbandUid', 'wifeUid', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUids', 'husbandUid', 'wifeUid', 'status', 'createdAt', 'updatedAt']) &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().status == 'active' &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidCouple(incoming());
+
+      allow update: if isSignedIn() && isValidId(coupleId) &&
+                       request.auth.uid in existing().memberUids &&
+                       isValidCouple(incoming()) &&
+                       incoming().memberUids == existing().memberUids &&
+                       incoming().husbandUid == existing().husbandUid &&
+                       incoming().wifeUid == existing().wifeUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       existing().status == 'active' &&
+                       incoming().status == 'unpaired' &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /guidance/{guidanceId} {
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+        allow get: if isSignedIn() && isValidId(guidanceId) && request.auth.uid in existing().memberUids;
+        allow create: if isSignedIn() && isValidId(guidanceId) &&
+                         incoming().keys().hasAll(['memberUids', 'title', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['memberUids', 'title', 'body', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidGuidance(incoming()) &&
+                         get(/databases/$(database)/documents/couples/$(coupleId)).data.status == 'active' &&
+                         request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId)).data.memberUids;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

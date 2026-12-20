@@ -1,0 +1,6 @@
+{
+  "name": "Shanti",
+  "description": "Shanti - Calm, private AI marriage counselor for couples in Bangla and English with Google Sign-In, Firestore privacy isolation, and Firebase AI Logic.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
